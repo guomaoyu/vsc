@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>粉色圣诞树 · 龙卷开场</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#090206;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let WIDTH,HEIGHT,CX,CY,S,K;
+const BASE_W=1200,BASE_H=760;
+const FPS=60;
+const BG=[9,2,6];
+const TURNS=5.4;
+const STRANDS=3;
+const STRAND_DOTS=640;
+const TIERS=7;
+const FUZZ_DOTS=4000;
+const GROUND_DOTS=2200;
+const RING_COUNT=16;
+const STARS=210;
+const AUTO_SPIN=1;
+
+const T_VORTEX=0.45;
+const VORTEX_DUR=1.75;
+const T_METEOR=2.3;
+const T_IMPACT=3.5;
+
+const WHITE=[
+[255,230,240],
+[255,205,225],
+[255,175,205],
+[255,145,185],
+[245,115,165]
+];
+const PINK=[
+[255,180,210],
+[255,150,190],
+[255,120,170],
+[235,90,145],
+[215,60,120]
+];
+const TR_H=420.0;
+const TR_R=172.0;
+
+function layout(w,h){
+    WIDTH=w;HEIGHT=h;
+    S=Math.min(w/BASE_W,h/BASE_H);
+    CX=w/2;CY=h*0.5;
+    K=(h*0.60)/TR_H;
+}
+
+let pts=[];
+function add(x,y,z,size,color,app,dur){
+    const r0=Math.hypot(x,z);
+    const th0=Math.atan2(z,x);
+    pts.push({x,y,z,size,color,app,dur,r0,th0});
+}
+
+function randChoice(arr){
+    return arr[Math.floor(Math.random()*arr.length)];
+}
+function randRange(a,b){
+    return a+Math.random()*(b-a);
+}
+
+function buildPoints(){
+    pts=[];
+    for(let sd=0;sd<STRANDS;sd++){
+        const ao=sd*2*Math.PI/STRANDS;
+        for(let i=0;i<STRAND_DOTS;i++){
+            const f=i/(STRAND_DOTS-1);
+            const base_r=TR_R*Math.pow(1.0-f,1.05);
+            const scallop=1.0+0.14*Math.sin(f*TURNS*TIERS*0.9);
+            const r=base_r*scallop;
+            const th=f*TURNS*2*Math.PI+ao;
+            const app=T_VORTEX+randRange(0,0.55);
+            const dur=VORTEX_DUR*randRange(0.85,1.15);
+            const sz=randChoice([1.3,1.7,2.1]);
+            const c=randChoice(WHITE.slice(0,3));
+            add(Math.cos(th)*r,f*TR_H,Math.sin(th)*r,sz,c,app,dur);
+
+            const sz2=randChoice([1.2,1.5,1.9]);
+            const c2=randChoice(WHITE.slice(1,4));
+            add(Math.cos(th)*r*0.9,f*TR_H,Math.sin(th)*r*0.9,sz2,c2,app,dur);
+        }
+    }
+    for(let i=0;i<FUZZ_DOTS;i++){
+        const f=Math.pow(Math.random(),0.8);
+        const base_r=TR_R*Math.pow(1.0-f,1.05);
+        const r=base_r*randRange(0.55,1.02);
+        const th=randRange(0,2*Math.PI);
+        const sz=randChoice([1.2,1.6]);
+        const c=randChoice(WHITE.slice(1,4));
+        add(Math.cos(th)*r,f*TR_H,Math.sin(th)*r,sz,c,T_VORTEX+randRange(0,0.7),VORTEX_DUR*randRange(0.85,1.2));
+    }
+    for(let i=0;i<GROUND_DOTS;i++){
+        const ang=randRange(0,2*Math.PI);
+        const rad=Math.pow(Math.random(),0.45)*TR_R*3.6;
+        const sz=randChoice([1.2,1.6]);
+        const c=randChoice(PINK);
+        add(Math.cos(ang)*rad,-2,Math.sin(ang)*rad,sz,c,0.15+(rad/(TR_R*3.6))*0.65,1.0);
+    }
+    for(let ring=0;ring<RING_COUNT;ring++){
+        const rad=TR_R*(0.55+ring*0.21);
+        const n=Math.floor(110+ring*34);
+        const app=0.18+(rad/(TR_R*3.6))*0.7;
+        for(let i=0;i<n;i++){
+            const ang=i/n*2*Math.PI+ring*0.42;
+            const jit=randRange(-1.5,1.5);
+            const sz=randChoice([1.2,1.6]);
+            const c=randChoice(PINK.slice(0,4));
+            add(Math.cos(ang)*(rad+jit),-2,Math.sin(ang)*(rad+jit),sz,c,app+randRange(-0.06,0.06),1.15);
+        }
+    }
+}
+
+function buildStarShape(){
+    const outer=1.0,inner=0.42;
+    let pts=[];
+    for(let i=0;i<10;i++){
+        const ang=-Math.PI/2+i*Math.PI/5;
+        const r=i%2===0?outer:inner;
+        pts.push([Math.cos(ang)*r,Math.sin(ang)*r]);
+    }
+    let dense=[];
+    for(let i=0;i<pts.length;i++){
+        const a=pts[i];
+        const b=pts[(i+1)%pts.length];
+        for(let k=0;k<9;k++){
+            const t=k/9;
+            dense.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+        }
+    }
+    let filled=[];
+    while(filled.length<260){
+        const rx=randRange(-0.95,0.95);
+        const ry=randRange(-0.95,0.95);
+        let hits=0;
+        for(let j=0;j<pts.length;j++){
+            const a=pts[j];
+            const b=pts[(j+1)%pts.length];
+            if((a[1]>ry)!==(b[1]>ry)){
+                if(rx < a[0]+(ry-a[1])/(b[1]-a[1]+1e-9)*(b[0]-a[0])) hits++;
+            }
+        }
+        if(hits%2===1) filled.push([rx,ry]);
+    }
+    return [...dense,...filled];
+}
+
+let starsSky=[];
+function makeSky(){
+    starsSky=[];
+    for(let i=0;i<STARS;i++){
+        const x=randRange(0,WIDTH);
+        const y=randRange(0,HEIGHT*0.92);
+        let r,a;
+        if(Math.random()<0.14){
+            r=randChoice([2,3]);
+            a=randRange(180,255)|0;
+        }else{
+            r=randChoice([1,1,2]);
+            a=randRange(60,190)|0;
+        }
+        starsSky.push({x,y,r,a});
+    }
+}
+
+let starShape;
+let yaw=0,pitch=-0.32,zoom=1.0;
+let t=0;
+let dragging=false;
+let lastMx=0,lastMy=0;
+
+function resize(){
+    canvas.width=window.innerWidth;
+    canvas.height=window.innerHeight;
+    layout(canvas.width,canvas.height);
+    makeSky();
+}
+
+function proj(x,y,z){
+    const cy_=Math.cos(yaw);
+    const sy_=Math.sin(yaw);
+    const cp=Math.cos(pitch);
+    const sp=Math.sin(pitch);
+    const cam_d=2.6*TR_H;
+    const target_y=TR_H*0.42;
+    const kz=K*zoom;
+
+    const x1=x*cy_+z*sy_;
+    const z1=-x*sy_+z*cy_;
+    const y2=y*cp - z1*sp;
+    const z2=y*sp + z1*cp;
+    const zc=cam_d+z2;
+    if(zc<40) return null;
+    const s_=cam_d/zc;
+    let dep=0.5 - z2/(2.7*TR_R);
+    dep=Math.max(0,Math.min(1,dep));
+    return {
+        px:CX + x1*kz*s_,
+        py:CY - (y2-target_y)*kz*s_,
+        s_,dep
+    }
+}
+
+function draw(){
+    const dt=1/60;
+    t+=dt;
+    yaw+=dt*AUTO_SPIN*Math.min(1.0,t/2.0);
+    if(t<3.0){
+        pitch=-0.32 + 0.20*(t/3.0);
+    }
+
+    ctx.fillStyle=`rgb(${BG[0]},${BG[1]},${BG[2]})`;
+    ctx.fillRect(0,0,WIDTH,HEIGHT);
+
+    const skyAlpha=Math.min(1,t/0.9);
+    for(let s of starsSky){
+        ctx.fillStyle=`rgba(255,220,240,${(s.a*skyAlpha)/255})`;
+        ctx.fillRect(s.x,s.y,s.r,s.r);
+    }
+
+    const buckets=Array.from({length:56},()=>[]);
+    for(let p of pts){
+        if(t<p.app) continue;
+        const u=(t-p.app)/p.dur;
+        let qx,qy,qz,fresh;
+        if(u>=1.0){
+            qx=p.x;qy=p.y;qz=p.z;
+            fresh=1.0-Math.min(1,(t-p.app-p.dur)/0.35);
+        }else{
+            const e=1.0-Math.pow(1-u,2.4);
+            const r_t=20.0+(p.r0-20.0)*e;
+            qy=-4.0+(p.y+4.0)*e;
+            const th_t=p.th0 - (1.0-e)*2.0;
+            qx=Math.cos(th_t)*r_t;
+            qz=Math.sin(th_t)*r_t;
+            fresh=1.0;
+        }
+        const pr=proj(qx,qy,qz);
+        if(!pr) continue;
+        const {px,py,s_,dep}=pr;
+        let pulse=0;
+        if(t>T_IMPACT && t<T_IMPACT+1.5){
+            const k=(t-T_IMPACT)*620.0;
+            pulse=1.3*Math.exp(-Math.pow(k-(TR_H-qy),2)/(2*68*68));
+        }
+        const bright=(0.42+0.85*dep)*(1.0+pulse);
+        const col=p.color;
+        const r=Math.min(255,(col[0]+255*fresh*0.6)*bright)|0;
+        const g=Math.min(255,(col[1]+255*fresh*0.6)*bright)|0;
+        const b=Math.min(255,(col[2]+255*fresh*0.6)*bright)|0;
+        const dsize=Math.max(1,Math.round(p.size*(0.6+0.8*dep)*s_));
+        const bi=Math.max(0,Math.min(55,Math.floor((1-dep)*55)));
+        buckets[bi].push({px,py,dsize,r,g,b});
+    }
+    for(let bkt of buckets){
+        for(let dot of bkt){
+            ctx.fillStyle=`rgb(${dot.r},${dot.g},${dot.b})`;
+            ctx.fillRect(dot.px,dot.py,dot.dsize,dot.dsize);
+        }
+    }
+
+    const tip_y=TR_H+24;
+    const tipProj=proj(0,tip_y,0);
+    if(!tipProj) return;
+    const tip_sx=tipProj.px;
+    const tip_sy=tipProj.py;
+
+    if(t>T_METEOR && t<T_IMPACT){
+        const prog=(t-T_METEOR)/(T_IMPACT-T_METEOR);
+        const e=Math.pow(prog,1.35);
+        const sx0=CX-0.58*WIDTH;
+        const sy0=tip_sy-0.10*HEIGHT;
+        for(let j=0;j<48;j++){
+            const ep=Math.max(0,e-j*0.011);
+            const mx=sx0+(tip_sx-sx0)*ep;
+            const my=sy0+(tip_sy-sy0)*ep;
+            const k=1-j/48;
+            const d=Math.max(1,4.2*k*(0.6+0.4*prog));
+            ctx.fillStyle=`rgba(255,180,220,${k})`;
+            ctx.fillRect(mx,my,d,d);
+        }
+    }
+
+    if(t>=T_IMPACT){
+        const prog=Math.min(1,(t-T_IMPACT)/0.45);
+        const e=1-Math.pow(1-prog,3);
+        const tw=40*(0.65+0.35*e)*(1+0.05*Math.sin(t*1.8));
+        for(let [hx,hy] of starShape){
+            ctx.fillStyle="#ffffff";
+            ctx.fillRect(tip_sx+hx*tw,tip_sy-hy*tw,2,2);
+        }
+    }
+
+    if(t >= T_IMPACT){
+        const alpha=Math.min(1,(t-T_IMPACT+0.3)/0.9);
+        ctx.fillStyle=`rgba(255,225,240,${alpha})`;
+        ctx.font=`bold ${Math.max(20,30*S)}px sans-serif`;
+        ctx.fillText("Merry Christmas",30,35);
+    }
+
+    requestAnimationFrame(draw);
+}
+
+canvas.addEventListener('mousedown',e=>{
+    dragging=true;
+    lastMx=e.clientX;lastMy=e.clientY;
+});
+window.addEventListener('mousemove',e=>{
+    if(!dragging) return;
+    const dx=e.clientX-lastMx;
+    const dy=e.clientY-lastMy;
+    yaw+=dx*0.009;
+    pitch=Math.max(-0.8,Math.min(0.8,pitch+dy*0.008));
+    lastMx=e.clientX;lastMy=e.clientY;
+});
+window.addEventListener('mouseup',()=>dragging=false);
+canvas.addEventListener('wheel',e=>{
+    e.preventDefault();
+    if(e.deltaY<0) zoom=Math.min(1.9,zoom+0.08);
+    else zoom=Math.max(0.6,zoom-0.08);
+});
+
+window.addEventListener('resize',resize);
+resize();
+buildPoints();
+starShape=buildStarShape();
+draw();
+</script>
+</body>
+</html>
